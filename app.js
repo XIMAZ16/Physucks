@@ -10,8 +10,8 @@ import {
   getDomeRoofZ,
   getSideViewSpeakers,
   traceDomeRays,
-} from './physics.js?v=2';
-import { AcousticAudioEngine } from './audio.js?v=2';
+} from './physics.js?v=3';
+import { AcousticAudioEngine } from './audio.js?v=3';
 
 const heatmapCanvas = document.getElementById('heatmapCanvas');
 const hCtx = heatmapCanvas.getContext('2d');
@@ -20,13 +20,19 @@ const rCtx = rayCanvas.getContext('2d');
 
 const audioEngine = new AcousticAudioEngine();
 
-// Offscreen canvas for smooth fast heatmap rendering
-const HM_COLS = 80;
-const HM_ROWS = 56;
+// Offscreen canvas for smooth fast heatmap rendering + caching
+const HM_COLS = 64;
+const HM_ROWS = 44;
 const offscreen = document.createElement('canvas');
 offscreen.width = HM_COLS;
 offscreen.height = HM_ROWS;
 const offCtx = offscreen.getContext('2d');
+
+let cachedStats = { clearPct: 0, deadPct: 0, loudPct: 0, avgDb: '0', minDb: '0', maxDb: '0' };
+let cachedRays = [];
+let heatmapDirty = true;
+let raysDirty = true;
+let rafId = null;
 
 // Application State
 const state = {
@@ -153,32 +159,58 @@ function renderHeatmap() {
   const scaleX = W / DOME_WIDTH;
   const scaleY = H / DOME_DEPTH;
 
-  // 1. Compute Heatmap Grid
-  const imgData = offCtx.createImageData(HM_COLS, HM_ROWS);
-  const data = imgData.data;
+  // 1. Recompute Heatmap Grid + Coverage Stats only when field changed
+  if (heatmapDirty) {
+    const imgData = offCtx.createImageData(HM_COLS, HM_ROWS);
+    const data = imgData.data;
 
-  for (let row = 0; row < HM_ROWS; row++) {
-    const wy = ((row + 0.5) / HM_ROWS) * DOME_DEPTH;
-    for (let col = 0; col < HM_COLS; col++) {
-      const wx = ((col + 0.5) / HM_COLS) * DOME_WIDTH;
-      const res = evaluatePoint(wx, wy, state);
-      let [r, g, b] = dbToRGB(res.db);
+    let clearCount = 0;
+    let deadCount = 0;
+    let loudCount = 0;
+    let sumDb = 0;
+    let minDb = Infinity;
+    let maxDb = -Infinity;
 
-      // Highlight destructive interference bands if enabled
-      if (state.showInterference && state.speakers.length >= 2 && res.interferenceFactor < 0.35) {
-        r = Math.round(r * 0.72);
-        g = Math.round(g * 0.72);
-        b = Math.round(b * 0.85);
+    for (let row = 0; row < HM_ROWS; row++) {
+      const wy = ((row + 0.5) / HM_ROWS) * DOME_DEPTH;
+      for (let col = 0; col < HM_COLS; col++) {
+        const wx = ((col + 0.5) / HM_COLS) * DOME_WIDTH;
+        const res = evaluatePoint(wx, wy, state);
+
+        sumDb += res.db;
+        if (res.db < minDb) minDb = res.db;
+        if (res.db > maxDb) maxDb = res.db;
+        if (res.db >= 65 && res.db <= 88) clearCount++;
+        else if (res.db < 60) deadCount++;
+        else if (res.db > 88) loudCount++;
+
+        let [r, g, b] = dbToRGB(res.db);
+        if (state.showInterference && state.speakers.length >= 2 && res.interferenceFactor < 0.35) {
+          r = Math.round(r * 0.72);
+          g = Math.round(g * 0.72);
+          b = Math.round(b * 0.85);
+        }
+
+        const idx = (row * HM_COLS + col) * 4;
+        data[idx] = r;
+        data[idx + 1] = g;
+        data[idx + 2] = b;
+        data[idx + 3] = 230;
       }
-
-      const idx = (row * HM_COLS + col) * 4;
-      data[idx] = r;
-      data[idx + 1] = g;
-      data[idx + 2] = b;
-      data[idx + 3] = 230;
     }
+    offCtx.putImageData(imgData, 0, 0);
+
+    const total = HM_COLS * HM_ROWS;
+    cachedStats = {
+      clearPct: Math.round((clearCount / total) * 100),
+      deadPct: Math.round((deadCount / total) * 100),
+      loudPct: Math.round((loudCount / total) * 100),
+      avgDb: (sumDb / total).toFixed(1),
+      minDb: minDb.toFixed(1),
+      maxDb: maxDb.toFixed(1),
+    };
+    heatmapDirty = false;
   }
-  offCtx.putImageData(imgData, 0, 0);
 
   hCtx.clearRect(0, 0, W, H);
   hCtx.imageSmoothingEnabled = true;
@@ -388,9 +420,12 @@ function renderRayTracing() {
     }
   }
 
-  // Trace & Draw Sound Rays
-  const rays = traceDomeRays(state);
-  for (const ray of rays) {
+  // Trace & Draw Sound Rays (cached unless field changed)
+  if (raysDirty) {
+    cachedRays = traceDomeRays(state);
+    raysDirty = false;
+  }
+  for (const ray of cachedRays) {
     rCtx.beginPath();
     ray.points.forEach((pt, idx) => {
       const cx = toCanvasX(pt.x);
@@ -508,21 +543,32 @@ function updateTelemetryAndStats() {
     freq: state.freq,
   });
 
-  // Coverage Stats
-  const stats = computeCoverageStats(state);
-  document.getElementById('statClear').textContent = `${stats.clearPct}%`;
-  document.getElementById('barClear').style.width = `${stats.clearPct}%`;
-  document.getElementById('statDead').textContent = `${stats.deadPct}%`;
-  document.getElementById('barDead').style.width = `${stats.deadPct}%`;
-  document.getElementById('statAvg').textContent = stats.avgDb;
-  document.getElementById('statMin').textContent = stats.minDb;
-  document.getElementById('statMax').textContent = stats.maxDb;
+  // Coverage Stats (computed in renderHeatmap with zero extra cost)
+  document.getElementById('statClear').textContent = `${cachedStats.clearPct}%`;
+  document.getElementById('barClear').style.width = `${cachedStats.clearPct}%`;
+  document.getElementById('statDead').textContent = `${cachedStats.deadPct}%`;
+  document.getElementById('barDead').style.width = `${cachedStats.deadPct}%`;
+  document.getElementById('statAvg').textContent = cachedStats.avgDb;
+  document.getElementById('statMin').textContent = cachedStats.minDb;
+  document.getElementById('statMax').textContent = cachedStats.maxDb;
 }
 
-function renderAll() {
-  renderHeatmap();
-  renderRayTracing();
-  updateTelemetryAndStats();
+function scheduleRender(fieldChanged = true) {
+  if (fieldChanged) {
+    heatmapDirty = true;
+    raysDirty = true;
+  }
+  if (rafId) return;
+  rafId = requestAnimationFrame(() => {
+    rafId = null;
+    renderHeatmap();
+    renderRayTracing();
+    updateTelemetryAndStats();
+  });
+}
+
+function renderAll(fieldChanged = true) {
+  scheduleRender(fieldChanged);
 }
 
 // Canvas Pointer Interactions (Drag Listener or Speakers)
@@ -561,7 +607,7 @@ heatmapCanvas.addEventListener('pointerdown', (e) => {
   state.listener.x = wx;
   state.listener.y = wy;
   state.dragging = { type: 'listener' };
-  renderAll();
+  renderAll(false);
 });
 
 heatmapCanvas.addEventListener('pointermove', (e) => {
@@ -570,15 +616,16 @@ heatmapCanvas.addEventListener('pointermove', (e) => {
   if (state.dragging.type === 'listener') {
     state.listener.x = wx;
     state.listener.y = wy;
+    renderAll(false);
   } else if (state.dragging.type === 'speaker') {
     const spk = state.speakers.find((s) => s.id === state.dragging.id);
     if (spk) {
       spk.x = wx;
       spk.y = wy;
       markCustom();
+      renderAll(true);
     }
   }
-  renderAll();
 });
 
 heatmapCanvas.addEventListener('pointerup', () => {
@@ -615,12 +662,12 @@ chkDelay.addEventListener('change', (e) => {
 
 chkInterference.addEventListener('change', (e) => {
   state.showInterference = e.target.checked;
-  renderHeatmap();
+  renderAll(true);
 });
 
 chkBeams.addEventListener('change', (e) => {
   state.showBeams = e.target.checked;
-  renderHeatmap();
+  renderAll(false);
 });
 
 btnAddSpeaker.addEventListener('click', () => {

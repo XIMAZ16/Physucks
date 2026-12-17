@@ -152,13 +152,17 @@ export function evaluatePoint(px, py, state) {
     const tiltMismatch = Math.abs(tiltRad - optimalTilt);
     const tiltGain = Math.max(0.45, 1 - 0.35 * tiltMismatch);
 
-    // 3. Pillar Obstruction & Diffraction (Sound Shadow)
+    // 3. Pillar Obstruction & Diffraction (Sound Shadow) with fast AABB skip
     let shadow = 1.0;
-    for (const pil of PILLARS) {
-      if (segmentIntersectsCircle(s.x, s.y, px, py, pil.x, pil.y, pil.r)) {
-        // Higher frequency (smaller lambda) -> stronger shadow (less diffraction)
-        const diffractionEase = Math.min(0.85, lambda / (2 * pil.r));
-        shadow *= 0.14 + 0.55 * diffractionEase;
+    const minX = Math.min(s.x, px) - 0.55;
+    const maxX = Math.max(s.x, px) + 0.55;
+    if (minX <= 1.4 || maxX >= 38.6) {
+      for (const pil of PILLARS) {
+        if (pil.x < minX || pil.x > maxX) continue;
+        if (segmentIntersectsCircle(s.x, s.y, px, py, pil.x, pil.y, pil.r)) {
+          const diffractionEase = Math.min(0.85, lambda / (2 * pil.r));
+          shadow *= 0.14 + 0.55 * diffractionEase;
+        }
       }
     }
     if (shadow < minShadow) minShadow = shadow;

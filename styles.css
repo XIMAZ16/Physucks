@@ -54,8 +54,8 @@ select {
   gap: 0.5rem;
   padding: 0.55rem 0.45rem;
   border-radius: 999px;
-  background: var(--glass);
-  backdrop-filter: blur(20px);
+  background: rgba(42, 33, 66, 0.88);
+  backdrop-filter: blur(10px);
   border: 1px solid var(--border);
   margin-top: 4rem;
 }
@@ -79,12 +79,11 @@ select {
   color: #ffffff;
 }
 
-/* Main Frosted Glass Window */
+/* Main Frosted Glass Window (no heavy full-page blur for smooth 60fps canvas rendering) */
 .glass-window {
   flex: 1;
   min-width: 0;
-  background: var(--glass);
-  backdrop-filter: blur(26px);
+  background: rgba(40, 32, 62, 0.92);
   border: 1px solid var(--border);
   border-radius: 24px;
   padding: 1.25rem 1.4rem;
