@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dome Acoustic Lab — แบบจำลองเสียงในลานโดม</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=2" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Floating Left Icon Dock (inspired by reference) -->
+    <nav class="side-dock" aria-label="เมนูลัด">
+      <button type="button" class="dock-btn active" title="ภาพรวมแบบจำลอง" data-scroll="top">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      </button>
+      <button type="button" class="dock-btn" id="dockAudioBtn" title="เปิด/ปิดเสียงจำลอง">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+      </button>
+      <button type="button" class="dock-btn" id="dockAdvancedBtn" title="ตั้งค่าลำโพงและความถี่">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+      </button>
+      <button type="button" class="dock-btn" id="dockPhysicsBtn" title="อ่านหลักฟิสิกส์">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+      </button>
+    </nav>
+
+    <!-- Main Frosted Glass Window -->
+    <div class="glass-window">
+      <header class="window-header">
+        <div class="title-area">
+          <h1>Dome Acoustic Lab</h1>
+          <span class="subtitle">แบบจำลองเสียงในลานโดม</span>
+        </div>
+
+        <div class="header-actions">
+          <div class="segmented-control" role="group" aria-label="เลือกสถานการณ์จำลอง">
+            <button type="button" class="preset-btn active" data-preset="before">
+              <span class="dot red"></span> ปัญหาเดิม
+            </button>
+            <button type="button" class="preset-btn" data-preset="after">
+              <span class="dot green"></span> หลังแก้ปัญหา
+            </button>
+            <button type="button" class="preset-btn" data-preset="custom" id="btnCustomPreset">
+              <span class="dot purple"></span> ปรับเอง
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main class="bento-grid">
+        <!-- Left Column: Visualizations -->
+        <section class="visuals-col">
+          <article class="glass-card">
+            <div class="card-top">
+              <div>
+                <h2>แผนที่ความดังเสียง 2 มิติ</h2>
+                <p class="hint">ลากจุด <strong>ผู้ฟัง</strong> เพื่อวัดค่า • ลาก <strong>ลำโพง</strong> เพื่อย้าย</p>
+              </div>
+              <div class="toggle-pills">
+                <label class="pill-check">
+                  <input type="checkbox" id="chkInterference" checked />
+                  <span>แทรกสอด</span>
+                </label>
+                <label class="pill-check">
+                  <input type="checkbox" id="chkBeams" checked />
+                  <span>มุมกระจาย</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="canvas-wrap">
+              <canvas id="heatmapCanvas" width="800" height="520" aria-label="แผนที่ความดังเสียง 2 มิติ"></canvas>
+            </div>
+
+            <div class="legend-bar">
+              <span>&lt;50 dB</span>
+              <div class="grad-strip"></div>
+              <span>65–85 dB (ชัด)</span>
+              <span>&gt;92 dB</span>
+            </div>
+          </article>
+
+          <article class="glass-card">
+            <div class="card-top">
+              <div>
+                <h2>การสะท้อนหลังคาโดม (Ray-Tracing)</h2>
+              </div>
+              <div class="ray-legend">
+                <span class="legend-item"><i class="dot green"></i>ตรง</span>
+                <span class="legend-item"><i class="dot red"></i>สะท้อนก้อง</span>
+                <span class="legend-item"><i class="dot blue"></i>ซับเสียง</span>
+              </div>
+            </div>
+
+            <div class="canvas-wrap">
+              <canvas id="rayCanvas" width="800" height="210" aria-label="ภาพตัดขวางการสะท้อนเสียง"></canvas>
+            </div>
+          </article>
+        </section>
+
+        <!-- Right Column: Compact Bento Cards -->
+        <aside class="controls-col">
+          <!-- Card 1: Listener Audio & KPI -->
+          <article class="glass-card">
+            <div class="card-top compact">
+              <h2>จุดที่ยืนฟัง</h2>
+              <span id="statusBadge" class="status-badge">กำลังโหลด</span>
+            </div>
+
+            <div class="kpi-hero">
+              <strong id="valDb" class="kpi-big">-- dB</strong>
+              <div class="kpi-sub">
+                <span>ระยะ <strong id="valDist">-- m</strong></span>
+                <span id="valReverb">ก้อง --</span>
+                <span id="valShadow" class="hidden-metric">--</span>
+              </div>
+            </div>
+
+            <div class="audio-controls">
+              <button type="button" id="btnPlayAudio" class="btn-accent">
+                ทดลองฟังเสียงจุดนี้
+              </button>
+              <select id="audioMode" aria-label="รูปแบบเสียง">
+                <option value="speech">เสียงประกาศ</option>
+                <option value="tone">เสียงทดสอบ</option>
+              </select>
+            </div>
+          </article>
+
+          <!-- Card 2: Overall Coverage -->
+          <article class="glass-card">
+            <div class="card-top compact">
+              <h2>คุณภาพเสียงทั้งโดม</h2>
+              <span class="mini-stat">เฉลี่ย <strong id="statAvg">--</strong> dB</span>
+            </div>
+
+            <div class="cov-row">
+              <span>ได้ยินชัดเจน</span>
+              <strong id="statClear" class="text-green">--%</strong>
+            </div>
+            <div class="progress-track">
+              <div id="barClear" class="progress-fill green" style="width: 0%"></div>
+            </div>
+
+            <div class="cov-row">
+              <span>จุดอับเสียง (&lt;60 dB)</span>
+              <strong id="statDead" class="text-red">--%</strong>
+            </div>
+            <div class="progress-track">
+              <div id="barDead" class="progress-fill red" style="width: 0%"></div>
+            </div>
+            <span class="hidden-metric" id="statMin">--</span>
+            <span class="hidden-metric" id="statMax">--</span>
+          </article>
+
+          <!-- Card 3: Core Solution Controls -->
+          <article class="glass-card">
+            <h2>ปรับแก้ปัญหาหลัก</h2>
+
+            <div class="control-item">
+              <div class="control-label">
+                <label for="rngTilt">มุมก้มลำโพง</label>
+                <span id="lblTilt" class="control-val">5°</span>
+              </div>
+              <input type="range" id="rngTilt" min="0" max="45" step="1" value="5" />
+            </div>
+
+            <div class="switch-row">
+              <label for="chkPanels">แผ่นซับเสียงหลังคา</label>
+              <input type="checkbox" id="chkPanels" />
+            </div>
+
+            <div class="switch-row">
+              <label for="chkDelay">หน่วงเวลา (Delay)</label>
+              <input type="checkbox" id="chkDelay" />
+            </div>
+          </article>
+        </aside>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal 1: Physics Explanation (Hidden until clicked) -->
+  <dialog id="physicsDialog" class="glass-dialog">
+    <div class="dialog-header">
+      <h2>หลักฟิสิกส์ที่ใช้อธิบาย</h2>
+      <button type="button" class="close-btn" data-close="physicsDialog" aria-label="ปิด">✕</button>
+    </div>
+    <ul id="physicsList" class="physics-list">
+      <li data-key="inverse"><strong>1. กฎกำลังสองผกผัน:</strong> ความเข้มเสียงลดลงตามระยะทาง I = P / (4πr²) ทำให้จุดที่อยู่ไกลลำโพงเสียงเบาลงมาก</li>
+      <li data-key="shadow"><strong>2. การเลี้ยวเบนและจุดอับ:</strong> เสียงความถี่สูง (λ สั้น) เลี้ยวเบนอ้อมสิ่งกีดขวางได้น้อย</li>
+      <li data-key="interference"><strong>3. การแทรกสอดของคลื่น:</strong> ลำโพงหลายตัวซ้อนทับกันเกิดจุดเสริมและหักล้าง ต้องใช้ Delay Alignment ปรับเฟส</li>
+      <li data-key="reflection"><strong>4. การสะท้อนบนผิวโค้ง:</strong> หลังคาโดมโค้งรวมเสียงและสร้างเสียงก้อง แก้ด้วยการก้มลำโพงและติดแผ่นซับเสียง</li>
+    </ul>
+  </dialog>
+
+  <!-- Modal 2: Advanced Speaker & Frequency Controls (Hidden until clicked) -->
+  <dialog id="advancedDialog" class="glass-dialog">
+    <div class="dialog-header">
+      <h2>ตั้งค่าความถี่ &amp; ลำโพง</h2>
+      <button type="button" class="close-btn" data-close="advancedDialog" aria-label="ปิด">✕</button>
+    </div>
+
+    <div class="control-item">
+      <div class="control-label">
+        <label for="rngFreq">ความถี่เสียง (f)</label>
+        <span id="lblFreq" class="control-val">1000 Hz (λ = 0.34 m)</span>
+      </div>
+      <input type="range" id="rngFreq" min="150" max="3500" step="50" value="1000" />
+    </div>
+
+    <div class="speaker-actions">
+      <button type="button" id="btnAddSpeaker" class="glass-btn full">+ เพิ่มลำโพง</button>
+      <button type="button" id="btnRemoveSpeaker" class="btn-danger" disabled>ลบตัวที่เลือก</button>
+    </div>
+
+    <div id="selectedSpeakerBox" class="selected-speaker hidden">
+      <h3 id="selSpkTitle">ตั้งค่าลำโพง</h3>
+      <div class="control-item">
+        <div class="control-label">
+          <label for="rngSpkAngle">มุมหันซ้าย-ขวา</label>
+          <span id="lblSpkAngle" class="control-val">0°</span>
+        </div>
+        <input type="range" id="rngSpkAngle" min="-180" max="180" step="5" value="0" />
+      </div>
+      <div class="control-item">
+        <div class="control-label">
+          <label for="rngSpkPower">กำลังขับ (Watt)</label>
+          <span id="lblSpkPower" class="control-val">135 W</span>
+        </div>
+        <input type="range" id="rngSpkPower" min="30" max="300" step="10" value="135" />
+      </div>
+      <div class="control-item">
+        <div class="control-label">
+          <label for="rngSpkBeam">มุมกระจายเสียง (Beamwidth)</label>
+          <span id="lblSpkBeam" class="control-val">50°</span>
+        </div>
+        <input type="range" id="rngSpkBeam" min="35" max="120" step="5" value="50" />
+      </div>
+    </div>
+    <p class="hint" style="margin-top: 0.75rem;">* คลิกที่วงกลมลำโพงบนแผนที่เพื่อเลือกปรับแต่งรายตัว</p>
+  </dialog>
+
+  <script type="module" src="app.js?v=2"></script>
+</body>
+</html>
